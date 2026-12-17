@@ -83,3 +83,63 @@ variable "rds_cpu_threshold" {
   type        = number
   default     = 85
 }
+
+variable "ses_alarms_enabled" {
+  description = "Create SES reputation alarms (bounce, complaint, reject). SES itself is set up manually."
+  type        = bool
+  default     = false
+}
+
+variable "ses_bounce_rate_threshold" {
+  description = "Reputation.BounceRate (fraction, 0.04 = 4%) that triggers the alarm. SES warns at 5%."
+  type        = number
+  default     = 0.04
+}
+
+variable "ses_complaint_rate_threshold" {
+  description = "Reputation.ComplaintRate (fraction, 0.0008 = 0.08%) that triggers the alarm. SES warns at 0.1%."
+  type        = number
+  default     = 0.0008
+}
+
+variable "scheduler_rule_name" {
+  description = "EventBridge rule that runs the Laravel scheduler. Null when the scheduler is disabled."
+  type        = string
+  default     = null
+}
+
+variable "rds_free_storage_bytes_threshold" {
+  description = "Alarm when RDS free storage falls below this many bytes."
+  type        = number
+  default     = 10737418240 # 10 GiB
+}
+
+variable "rds_freeable_memory_bytes_threshold" {
+  description = "Alarm when RDS freeable memory falls below this many bytes."
+  type        = number
+  default     = 268435456 # 256 MiB
+}
+
+variable "rds_connections_threshold" {
+  description = "Alarm when RDS connections exceed this count."
+  type        = number
+  default     = 300
+}
+
+variable "redis_memory_percent_threshold" {
+  description = "Alarm when Redis memory usage exceeds this percentage."
+  type        = number
+  default     = 80
+}
+
+variable "redis_evictions_threshold" {
+  description = "Alarm when Redis evicts more than this many keys in 5 minutes."
+  type        = number
+  default     = 0
+}
+
+variable "waf_blocked_requests_threshold" {
+  description = "Alarm when the WAF blocks more than this many requests in 5 minutes."
+  type        = number
+  default     = 1000
+}

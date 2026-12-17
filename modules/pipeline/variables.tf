@@ -123,3 +123,15 @@ variable "artifact_bucket_force_destroy" {
   description = "Allow destroy to remove the artifact bucket with objects still in it."
   type        = bool
 }
+
+variable "manual_approval_enabled" {
+  description = "Insert a manual approval stage between Source and BuildAndDeploy."
+  type        = bool
+  default     = false
+}
+
+variable "approval_sns_topic_arn" {
+  description = "Optional SNS topic notified when an approval is waiting."
+  type        = string
+  default     = null
+}

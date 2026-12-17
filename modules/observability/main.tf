@@ -151,7 +151,154 @@ locals {
       treat_missing_data  = "notBreaching"
       notify_insufficient = true
     }
+
+    rds-free-storage = {
+      description = "RDS free storage below threshold"
+      namespace   = "AWS/RDS"
+      metric_name = "FreeStorageSpace"
+      dimensions = {
+        DBInstanceIdentifier = var.rds_instance_identifier
+      }
+      statistic           = "Minimum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 2
+      datapoints_to_alarm = 2
+      threshold           = var.rds_free_storage_bytes_threshold
+      comparison_operator = "LessThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = true
+    }
+    rds-freeable-memory = {
+      description = "RDS freeable memory below threshold"
+      namespace   = "AWS/RDS"
+      metric_name = "FreeableMemory"
+      dimensions = {
+        DBInstanceIdentifier = var.rds_instance_identifier
+      }
+      statistic           = "Average"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 3
+      datapoints_to_alarm = 3
+      threshold           = var.rds_freeable_memory_bytes_threshold
+      comparison_operator = "LessThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = true
+    }
+    rds-connections = {
+      description = "RDS connection count above threshold"
+      namespace   = "AWS/RDS"
+      metric_name = "DatabaseConnections"
+      dimensions = {
+        DBInstanceIdentifier = var.rds_instance_identifier
+      }
+      statistic           = "Maximum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 2
+      datapoints_to_alarm = 2
+      threshold           = var.rds_connections_threshold
+      comparison_operator = "GreaterThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = true
+    }
+    redis-memory = {
+      description = "Redis memory usage above threshold"
+      namespace   = "AWS/ElastiCache"
+      metric_name = "DatabaseMemoryUsagePercentage"
+      dimensions = {
+        CacheClusterId = local.redis_primary_id
+      }
+      statistic           = "Maximum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 3
+      datapoints_to_alarm = 3
+      threshold           = var.redis_memory_percent_threshold
+      comparison_operator = "GreaterThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = true
+    }
+    redis-evictions = {
+      description = "Redis is evicting keys (sessions and queues at risk)"
+      namespace   = "AWS/ElastiCache"
+      metric_name = "Evictions"
+      dimensions = {
+        CacheClusterId = local.redis_primary_id
+      }
+      statistic           = "Sum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      threshold           = var.redis_evictions_threshold
+      comparison_operator = "GreaterThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = true
+    }
   }
+
+  # Scheduler: EventBridge fires the rule every minute; fewer than 3 triggers in
+  # 5 minutes means schedule:run has stopped.
+  scheduler_alarms = var.scheduler_rule_name != null ? {
+    scheduler-not-firing = {
+      description = "Laravel scheduler rule is not firing every minute"
+      namespace   = "AWS/Events"
+      metric_name = "TriggeredRules"
+      dimensions = {
+        RuleName = var.scheduler_rule_name
+      }
+      statistic           = "Sum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 2
+      datapoints_to_alarm = 2
+      threshold           = 3
+      comparison_operator = "LessThanThreshold"
+      treat_missing_data  = "breaching"
+      notify_insufficient = true
+    }
+    scheduler-failed-invocations = {
+      description = "Scheduler rule failed to start tasks"
+      namespace   = "AWS/Events"
+      metric_name = "FailedInvocations"
+      dimensions = {
+        RuleName = var.scheduler_rule_name
+      }
+      statistic           = "Sum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      threshold           = 3
+      comparison_operator = "GreaterThanOrEqualToThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = false
+    }
+  } : {}
+
+  waf_alarms = var.waf_web_acl_name != null ? {
+    waf-blocked-spike = {
+      description = "WAF blocking an unusual number of requests (possible attack)"
+      namespace   = "AWS/WAFV2"
+      metric_name = "BlockedRequests"
+      dimensions = {
+        WebACL = var.waf_web_acl_name
+        Region = var.aws_region
+        Rule   = "ALL"
+      }
+      statistic           = "Sum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      threshold           = var.waf_blocked_requests_threshold
+      comparison_operator = "GreaterThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = false
+    }
+  } : {}
 
   # Pipeline executions are infrequent. INSUFFICIENT_DATA is the idle state and
   # would email constantly if wired like the other alarms.
@@ -175,7 +322,59 @@ locals {
     }
   } : {}
 
-  alarms = merge(local.base_alarms, local.pipeline_alarm)
+  # SES account-level reputation metrics (AWS/SES, no dimensions). They only
+  # publish while mail is being sent, so missing data is not breaching and
+  # INSUFFICIENT_DATA is not notified. Thresholds sit below SES's own warning
+  # levels (bounce 5% / complaint 0.1%; review at 10% / 0.5%).
+  ses_alarms = var.ses_alarms_enabled ? {
+    ses-bounce-rate = {
+      description         = "SES bounce rate approaching the review threshold"
+      namespace           = "AWS/SES"
+      metric_name         = "Reputation.BounceRate"
+      dimensions          = {}
+      statistic           = "Maximum"
+      extended_statistic  = null
+      period              = 3600
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      threshold           = var.ses_bounce_rate_threshold
+      comparison_operator = "GreaterThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = false
+    }
+    ses-complaint-rate = {
+      description         = "SES complaint rate approaching the review threshold"
+      namespace           = "AWS/SES"
+      metric_name         = "Reputation.ComplaintRate"
+      dimensions          = {}
+      statistic           = "Maximum"
+      extended_statistic  = null
+      period              = 3600
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      threshold           = var.ses_complaint_rate_threshold
+      comparison_operator = "GreaterThanThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = false
+    }
+    ses-rejected = {
+      description         = "SES rejected outgoing mail (e.g. virus detected or sending paused)"
+      namespace           = "AWS/SES"
+      metric_name         = "Reject"
+      dimensions          = {}
+      statistic           = "Sum"
+      extended_statistic  = null
+      period              = 300
+      evaluation_periods  = 1
+      datapoints_to_alarm = 1
+      threshold           = 1
+      comparison_operator = "GreaterThanOrEqualToThreshold"
+      treat_missing_data  = "notBreaching"
+      notify_insufficient = false
+    }
+  } : {}
+
+  alarms = merge(local.base_alarms, local.pipeline_alarm, local.ses_alarms, local.scheduler_alarms, local.waf_alarms)
 
   base_dashboard_widgets = [
     {
@@ -348,6 +547,18 @@ resource "aws_sns_topic_policy" "alarms" {
             "aws:SourceArn" = "arn:aws:cloudwatch:${var.aws_region}:${data.aws_caller_identity.current.account_id}:alarm:*"
           }
         }
+      },
+      # Lets the GuardDuty EventBridge rule created by
+      # scripts/enable-account-security.sh publish findings. SNS does not
+      # support a Condition on a statement that lets EventBridge publish.
+      {
+        Sid    = "AllowEventBridgeFindings"
+        Effect = "Allow"
+        Principal = {
+          Service = "events.amazonaws.com"
+        }
+        Action   = "SNS:Publish"
+        Resource = var.sns_topic_arn
       },
     ]
   })

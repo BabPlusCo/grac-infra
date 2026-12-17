@@ -247,7 +247,18 @@ variable "media_cdn_certificate_arn" {
 }
 variable "app_debug" { type = bool }
 variable "mail_mailer" { type = string }
+variable "ses_configuration_set" {
+  description = "SES configuration set name (created manually). Null sends without one."
+  type        = string
+  default     = null
+}
 
 # Third-party integrations (non-secret env — secrets live in module.secrets)
 
 variable "mail_from_address" { type = string }
+
+variable "pipeline_manual_approval" {
+  description = "Require a manual approval before the pipeline builds and deploys."
+  type        = bool
+  default     = false
+}

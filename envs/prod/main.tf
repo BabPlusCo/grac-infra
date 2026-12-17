@@ -74,7 +74,7 @@ locals {
   # cycle: bucket and key -> distribution -> bucket.
   account_distributions_arn = "arn:aws:cloudfront::${var.account_id}:distribution/*"
 
-  app_container_environment = {
+  app_container_environment = merge({
     APP_NAME                = var.app_name
     APP_NAME_AR             = coalesce(var.app_name_ar, var.app_name)
     APP_ENV                 = "production" # Laravel guards destructive commands only under this name
@@ -95,6 +95,7 @@ locals {
     BROADCAST_CONNECTION    = "log"
     FILESYSTEM_DISK         = "s3"
     MEDIA_DISK              = "s3"
+    PRIVATE_DISK            = "s3_private"
     AWS_DEFAULT_REGION      = var.aws_region
     AWS_BUCKET              = module.s3.bucket_ids["media"]
     AWS_URL                 = module.cloudfront_media.base_url
@@ -108,12 +109,23 @@ locals {
     MAIL_MAILER             = var.mail_mailer
     MAIL_FROM_ADDRESS       = var.mail_from_address
     MAIL_FROM_NAME          = var.app_name
-  }
+    },
+    var.ses_configuration_set != null ? { SES_CONFIGURATION_SET = var.ses_configuration_set } : {},
+  )
 
   app_container_secrets = {
     APP_KEY        = aws_secretsmanager_secret.app_key.arn
     DB_PASSWORD    = module.secrets.secret_arns["db-master-password"]
     REDIS_PASSWORD = module.secrets.secret_arns["redis-auth"]
+  }
+
+  # Sending through SES uses the task role (no keys). Scoped to identities in
+  # this account/region; the sandbox/production state is enforced by SES.
+  ses_task_policy = {
+    sid       = "SesSend"
+    effect    = "Allow"
+    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = ["arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/*"]
   }
 
   s3_task_policy = {
@@ -318,6 +330,8 @@ module "s3" {
       force_destroy      = var.s3_force_destroy
       cloudfront_oac_read = {
         distribution_arns = [local.account_distributions_arn]
+        # Only public media. Private documents and imports live under "private/".
+        path_patterns = ["organizations/*"]
       }
       lifecycle_rules = [{
         id                                     = "abort-incomplete-multipart"
@@ -554,7 +568,7 @@ module "ecs_web" {
   secrets_kms_key_arns   = [module.kms.key_arns["secrets"]]
   log_retention_in_days  = var.log_retention_in_days
   ecr_repository_arns    = [module.ecr.repository_arns["app"]]
-  task_policy_statements = [local.s3_task_policy, local.s3_kms_task_policy]
+  task_policy_statements = concat([local.s3_task_policy, local.s3_kms_task_policy], var.mail_mailer == "ses" ? [local.ses_task_policy] : [])
 
   pipeline_managed_deployment = true
 }
@@ -611,7 +625,7 @@ module "ecs_worker" {
   secrets_kms_key_arns   = [module.kms.key_arns["secrets"]]
   log_retention_in_days  = var.log_retention_in_days
   ecr_repository_arns    = [module.ecr.repository_arns["app"]]
-  task_policy_statements = [local.s3_task_policy, local.s3_kms_task_policy]
+  task_policy_statements = concat([local.s3_task_policy, local.s3_kms_task_policy], var.mail_mailer == "ses" ? [local.ses_task_policy] : [])
 
   pipeline_managed_deployment = true
 }
@@ -709,7 +723,7 @@ module "scheduler" {
   secrets_kms_key_arns   = [module.kms.key_arns["secrets"]]
   log_retention_in_days  = var.log_retention_in_days
   ecr_repository_arns    = [module.ecr.repository_arns["app"]]
-  task_policy_statements = [local.s3_task_policy, local.s3_kms_task_policy]
+  task_policy_statements = concat([local.s3_task_policy, local.s3_kms_task_policy], var.mail_mailer == "ses" ? [local.ses_task_policy] : [])
 }
 
 # Scheduler SG is created by module.scheduler; separate rules avoid for_each
@@ -751,6 +765,9 @@ module "pipeline" {
   source_repository_id  = var.pipeline_source_repository_id
   source_branch         = var.pipeline_source_branch
   buildspec_path        = var.pipeline_buildspec_path
+
+  manual_approval_enabled = var.pipeline_manual_approval
+  approval_sns_topic_arn  = var.alarm_sns_topic_arn
 
   ecs_cluster_name = module.ecs_cluster.cluster_name
   ecs_cluster_arn  = module.ecs_cluster.cluster_arn
@@ -803,7 +820,9 @@ module "observability" {
   environment = var.environment
   aws_region  = var.aws_region
 
-  sns_topic_arn = var.alarm_sns_topic_arn
+  sns_topic_arn       = var.alarm_sns_topic_arn
+  ses_alarms_enabled  = var.mail_mailer == "ses"
+  scheduler_rule_name = module.scheduler.rule_name
 
   alb_arn_suffix             = module.alb.arn_suffix
   target_group_arn_suffix    = module.alb.target_group_arn_suffix
@@ -816,4 +835,7 @@ module "observability" {
   redis_replication_group_id = module.elasticache.replication_group_id
   waf_web_acl_name           = var.waf_enabled ? module.waf[0].web_acl_name : null
   pipeline_name              = try(module.pipeline[0].pipeline_name, null)
+
+  # db.t4g.medium allows roughly 300 connections; warn before that.
+  rds_connections_threshold = 220
 }

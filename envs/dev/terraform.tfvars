@@ -40,9 +40,10 @@ interface_endpoint_services = [
   "secretsmanager",
   "ssmmessages",
   "kms",
+  "email", # SES API (app mail)
 ]
 
-interface_endpoint_az_count = 2
+interface_endpoint_az_count = 1
 flow_log_destination_type   = "cloud-watch-logs"
 flow_log_traffic_type       = "REJECT"
 log_retention_in_days       = 7
@@ -62,8 +63,8 @@ s3_log_expiration_days      = 7
 # ---------------------------------------------------------------------------
 
 media_cdn_price_class     = "PriceClass_200" # includes the Middle East
-media_cdn_aliases         = []
-media_cdn_certificate_arn = null
+media_cdn_aliases         = ["media.dev.graspcore.com"]
+media_cdn_certificate_arn = "arn:aws:acm:us-east-1:214041897411:certificate/9cc55cc5-7616-4218-a978-c0f54e0cf21d"
 
 # ---------------------------------------------------------------------------
 # Secrets
@@ -81,7 +82,7 @@ db_engine_version          = "10.11"
 db_parameter_group_family  = "mariadb10.11"
 db_database_name           = "grac"
 db_master_username         = "gracadmin"
-db_instance_class          = "db.t4g.medium"
+db_instance_class          = "db.t4g.small"
 db_allocated_storage       = 20
 db_max_allocated_storage   = 100
 db_backup_retention_period = 7
@@ -119,7 +120,7 @@ db_parameters = [
 
 redis_engine_version             = "7.1"
 redis_parameter_group_family     = "redis7"
-redis_node_type                  = "cache.t3.micro"
+redis_node_type                  = "cache.t4g.micro"
 redis_num_cache_clusters         = 1
 redis_automatic_failover_enabled = false
 redis_multi_az_enabled           = false
@@ -151,7 +152,7 @@ app_image_tag             = "dev-bootstrap"
 # ALB — MANUAL: request ACM cert for dev.graspcore.com, then set alb_certificate_arn
 # ---------------------------------------------------------------------------
 
-alb_certificate_arn = null
+alb_certificate_arn = "arn:aws:acm:eu-central-1:214041897411:certificate/727eb011-202e-4ed4-b21c-ab642c660638"
 
 alb_additional_certificate_arns = []
 
@@ -160,6 +161,8 @@ alb_idle_timeout         = 60
 alb_deregistration_delay = 30
 alb_deletion_protection  = false
 
+# Public: certificate and domain exist. Port 80 stays open only to answer with a
+# redirect to HTTPS; requests for any host other than the allowed ones get a 403.
 alb_https_ingress_cidr_blocks = ["0.0.0.0/0"]
 alb_http_ingress_cidr_blocks  = ["0.0.0.0/0"]
 
@@ -186,12 +189,12 @@ task_cpu         = 512
 task_memory      = 1024
 cpu_architecture = "X86_64"
 
-ecs_web_desired_count = 3
-ecs_web_min_capacity  = 3
-ecs_web_max_capacity  = 3
+ecs_web_desired_count = 2
+ecs_web_min_capacity  = 2
+ecs_web_max_capacity  = 4
 
-ecs_worker_desired_count = 1
-ecs_worker_min_capacity  = 1
+ecs_worker_desired_count = 2
+ecs_worker_min_capacity  = 2
 ecs_worker_max_capacity  = 3
 
 ecs_autoscaling_cpu_target             = 70
@@ -263,9 +266,9 @@ waf_managed_rule_groups = [
 # Pipeline — created at apply; do NOT push to development until go-live
 # ---------------------------------------------------------------------------
 
-pipeline_enabled = false
+pipeline_enabled = true
 
-pipeline_source_connection_arn = "REPLACE_WITH_CODECONNECTIONS_ARN"
+pipeline_source_connection_arn = "arn:aws:codeconnections:eu-central-1:214041897411:connection/a9ab8e29-d9bf-497b-a0c2-00dcb332f4d1"
 pipeline_source_repository_id  = "BabPlusCo/grac"
 pipeline_source_branch         = "development"
 pipeline_buildspec_path        = "buildspec.yml"
@@ -284,7 +287,7 @@ scheduler_enabled = true
 # Observability — MANUAL: create SNS topic then set ARN
 # ---------------------------------------------------------------------------
 
-alarm_sns_topic_arn = null
+alarm_sns_topic_arn = "arn:aws:sns:eu-central-1:214041897411:graspcore-dev-alerts"
 
 # ---------------------------------------------------------------------------
 # Laravel
@@ -294,5 +297,5 @@ app_name          = "GraspCore"
 upload_max_size   = "110M" # media center: 20 images x 5 MB in one request
 queue_retry_after = 360    # must exceed queue:work --timeout (300)
 app_debug         = false
-mail_mailer       = "log" # no mail provider configured on dev
+mail_mailer       = "ses"
 mail_from_address = "no-reply@dev.graspcore.com"

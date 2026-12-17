@@ -41,7 +41,7 @@ variable "buckets" {
                                  this same module call, by map key.
       cloudfront_oac_read      - allow CloudFront (Origin Access Control) to
                                  GetObject, optionally scoped to specific
-                                 distribution ARNs.
+                                 distribution ARNs and object key patterns.
       alb_log_delivery         - allow the Elastic Load Balancing log delivery
                                  principal to write access logs.
       aws_log_delivery         - allow delivery.logs.amazonaws.com to write
@@ -83,6 +83,9 @@ variable "buckets" {
 
     cloudfront_oac_read = optional(object({
       distribution_arns = optional(list(string), [])
+      # Object key patterns CloudFront may read. Anything else in the bucket
+      # stays unreachable through the distribution.
+      path_patterns = optional(list(string), ["*"])
     }))
 
     alb_log_delivery = optional(bool, false)

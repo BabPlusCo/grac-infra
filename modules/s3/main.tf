@@ -292,7 +292,7 @@ data "aws_iam_policy_document" "bucket" {
       }
 
       actions   = ["s3:GetObject"]
-      resources = ["${aws_s3_bucket.this[each.key].arn}/*"]
+      resources = [for pattern in statement.value.path_patterns : "${aws_s3_bucket.this[each.key].arn}/${pattern}"]
 
       condition {
         test     = length(statement.value.distribution_arns) > 0 ? "ArnLike" : "StringEquals"

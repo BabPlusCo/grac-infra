@@ -258,7 +258,7 @@ resource "aws_codebuild_project" "this" {
 
   cache {
     type  = "LOCAL"
-    modes = ["LOCAL_CUSTOM_CACHE", "LOCAL_SOURCE_CACHE"]
+    modes = ["LOCAL_DOCKER_LAYER_CACHE", "LOCAL_SOURCE_CACHE"]
   }
 
   source {
@@ -346,6 +346,25 @@ data "aws_iam_policy_document" "codepipeline" {
   }
 }
 
+data "aws_iam_policy_document" "codepipeline_approval_notify" {
+  count = var.approval_sns_topic_arn != null ? 1 : 0
+
+  statement {
+    sid       = "PublishApprovalNotification"
+    effect    = "Allow"
+    actions   = ["sns:Publish"]
+    resources = [var.approval_sns_topic_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "codepipeline_approval_notify" {
+  count = var.approval_sns_topic_arn != null ? 1 : 0
+
+  name   = "${module.naming.names["role-codepipeline"]}-approval"
+  role   = aws_iam_role.codepipeline.id
+  policy = data.aws_iam_policy_document.codepipeline_approval_notify[0].json
+}
+
 resource "aws_iam_role_policy" "codepipeline" {
   name   = module.naming.names["role-codepipeline"]
   role   = aws_iam_role.codepipeline.id
@@ -383,6 +402,28 @@ resource "aws_codepipeline" "this" {
         FullRepositoryId = var.source_repository_id
         BranchName       = var.source_branch
         DetectChanges    = "true"
+      }
+    }
+  }
+
+  # Gate before the build, because the build also migrates and deploys.
+  dynamic "stage" {
+    for_each = var.manual_approval_enabled ? [1] : []
+
+    content {
+      name = "Approval"
+
+      action {
+        name     = "ApproveDeploy"
+        category = "Approval"
+        owner    = "AWS"
+        provider = "Manual"
+        version  = "1"
+
+        configuration = merge(
+          { CustomData = "Approve to build, migrate and deploy ${var.environment}." },
+          var.approval_sns_topic_arn != null ? { NotificationArn = var.approval_sns_topic_arn } : {},
+        )
       }
     }
   }

@@ -40,12 +40,13 @@ interface_endpoint_services = [
   "secretsmanager",
   "ssmmessages",
   "kms",
+  "email", # SES API (app mail)
 ]
 
 interface_endpoint_az_count = 2
 flow_log_destination_type   = "cloud-watch-logs"
 flow_log_traffic_type       = "REJECT"
-log_retention_in_days       = 7
+log_retention_in_days       = 365
 https_egress_cidr_blocks    = ["0.0.0.0/0"]
 
 # ---------------------------------------------------------------------------
@@ -54,7 +55,7 @@ https_egress_cidr_blocks    = ["0.0.0.0/0"]
 
 bucket_name_suffix_strategy = "account_id"
 s3_force_destroy            = false
-s3_log_expiration_days      = 7
+s3_log_expiration_days      = 365
 
 # ---------------------------------------------------------------------------
 # Media CDN — default *.cloudfront.net domain; for a custom media hostname set
@@ -62,8 +63,8 @@ s3_log_expiration_days      = 7
 # ---------------------------------------------------------------------------
 
 media_cdn_price_class     = "PriceClass_200" # includes the Middle East
-media_cdn_aliases         = []
-media_cdn_certificate_arn = null
+media_cdn_aliases         = ["media.graspcore.com"]
+media_cdn_certificate_arn = "arn:aws:acm:us-east-1:520569937554:certificate/8a6ad9d2-6c1b-4f45-961b-083a00cf7f3a"
 
 # ---------------------------------------------------------------------------
 # Secrets
@@ -81,10 +82,10 @@ db_engine_version          = "10.11"
 db_parameter_group_family  = "mariadb10.11"
 db_database_name           = "grac"
 db_master_username         = "gracadmin"
-db_instance_class          = "db.m6g.large"
+db_instance_class          = "db.t4g.medium"
 db_allocated_storage       = 50
 db_max_allocated_storage   = 500
-db_backup_retention_period = 30
+db_backup_retention_period      = 35
 db_backup_window           = "02:00-03:00"
 db_maintenance_window      = "sun:04:00-sun:05:00"
 db_deletion_protection     = true
@@ -119,8 +120,8 @@ db_parameters = [
 
 redis_engine_version             = "7.1"
 redis_parameter_group_family     = "redis7"
-redis_node_type                  = "cache.m6g.large"
-redis_num_cache_clusters         = 3
+redis_node_type                  = "cache.t4g.medium"
+redis_num_cache_clusters         = 2
 redis_automatic_failover_enabled = true
 redis_multi_az_enabled           = true
 redis_snapshot_retention_limit   = 7
@@ -151,7 +152,7 @@ app_image_tag             = "prod-bootstrap"
 # ALB — MANUAL: once the domain is chosen, request an ACM cert and set alb_certificate_arn
 # ---------------------------------------------------------------------------
 
-alb_certificate_arn = null
+alb_certificate_arn = "arn:aws:acm:eu-central-1:520569937554:certificate/9926350e-c05b-4201-b90d-b1c3cfbb1c6d"
 
 alb_additional_certificate_arns = []
 
@@ -160,6 +161,8 @@ alb_idle_timeout         = 60
 alb_deregistration_delay = 30
 alb_deletion_protection  = true
 
+# Public: certificate and domain exist. Port 80 stays open only to answer with a
+# redirect to HTTPS; requests for any host other than the allowed ones get a 403.
 alb_https_ingress_cidr_blocks = ["0.0.0.0/0"]
 alb_http_ingress_cidr_blocks  = ["0.0.0.0/0"]
 
@@ -173,25 +176,23 @@ alb_health_check = {
 }
 
 # MANUAL: set both once the domain is chosen (until then the ALB DNS name is used)
-public_app_url_override = null
-public_app_hostnames    = null
+public_app_url_override = "https://graspcore.com"
+public_app_hostnames    = ["graspcore.com", "www.graspcore.com"]
 
 # ---------------------------------------------------------------------------
-# ECS — held at 0 until an image is pushed and the database is restored. To go
-# live set web/worker desired_count and min_capacity to 6 and scheduler_enabled
-# to true. The tasks run the image tagged app_image_tag.
+# ECS — web 3-6 tasks, worker 2-4 tasks (CPU target tracking). The tasks run the image tagged app_image_tag.
 
 task_cpu         = 1024
 task_memory      = 2048
 cpu_architecture = "X86_64"
 
-ecs_web_desired_count = 6
-ecs_web_min_capacity  = 6
+ecs_web_desired_count = 3
+ecs_web_min_capacity  = 3
 ecs_web_max_capacity  = 6
 
-ecs_worker_desired_count = 6
-ecs_worker_min_capacity  = 6
-ecs_worker_max_capacity  = 6
+ecs_worker_desired_count = 2
+ecs_worker_min_capacity  = 2
+ecs_worker_max_capacity  = 4
 
 ecs_autoscaling_cpu_target             = 70
 ecs_deployment_minimum_healthy_percent = 100
@@ -264,9 +265,10 @@ waf_managed_rule_groups = [
 
 pipeline_enabled = false
 
-pipeline_source_connection_arn = "REPLACE_WITH_CODECONNECTIONS_ARN"
+pipeline_source_connection_arn = "arn:aws:codeconnections:eu-central-1:520569937554:connection/40890cec-785c-4cc3-bde9-5929e5feaa76"
 pipeline_source_repository_id  = "BabPlusCo/grac"
-pipeline_source_branch         = "development"
+pipeline_source_branch         = "main"
+pipeline_manual_approval       = true
 pipeline_buildspec_path        = "buildspec.yml"
 
 pipeline_build_compute_type    = "BUILD_GENERAL1_LARGE"
@@ -283,7 +285,7 @@ scheduler_enabled = true
 # Observability — MANUAL: create SNS topic then set ARN
 # ---------------------------------------------------------------------------
 
-alarm_sns_topic_arn = null
+alarm_sns_topic_arn = "arn:aws:sns:eu-central-1:520569937554:graspcore-prod-alerts"
 
 # ---------------------------------------------------------------------------
 # Laravel
@@ -293,5 +295,5 @@ app_name          = "GraspCore"
 upload_max_size   = "110M" # media center: 20 images x 5 MB in one request
 queue_retry_after = 360    # must exceed queue:work --timeout (300)
 app_debug         = false
-mail_mailer       = "log" # no mail provider configured yet
+mail_mailer       = "ses"
 mail_from_address = "no-reply@graspcore.com"
