@@ -235,6 +235,8 @@ waf_blocked_ip_addresses  = []
 waf_allowed_ip_addresses  = []
 waf_redacted_log_fields   = ["authorization", "cookie"]
 
+# Stage 1 of docs/WAF.md: the low false-positive groups (known bad inputs, IP
+# reputation) block; the Common and SQLi groups and the rate rule still count.
 waf_managed_rule_groups = [
   {
     name           = "AWSManagedRulesCommonRuleSet"
@@ -246,7 +248,7 @@ waf_managed_rule_groups = [
     name           = "AWSManagedRulesKnownBadInputsRuleSet"
     vendor_name    = "AWS"
     priority       = 20
-    count_override = true
+    count_override = false
   },
   {
     name           = "AWSManagedRulesSQLiRuleSet"
@@ -258,7 +260,7 @@ waf_managed_rule_groups = [
     name           = "AWSManagedRulesAmazonIpReputationList"
     vendor_name    = "AWS"
     priority       = 40
-    count_override = true
+    count_override = false
   },
 ]
 

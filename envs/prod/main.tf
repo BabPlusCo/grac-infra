@@ -122,10 +122,14 @@ locals {
   # Sending through SES uses the task role (no keys). Scoped to identities in
   # this account/region; the sandbox/production state is enforced by SES.
   ses_task_policy = {
-    sid       = "SesSend"
-    effect    = "Allow"
-    actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = ["arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/*"]
+    sid     = "SesSend"
+    effect  = "Allow"
+    actions = ["ses:SendEmail", "ses:SendRawEmail"]
+    resources = [
+      "arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/*",
+      # Needed once an identity has a default configuration set: SES then also checks this resource.
+      "arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:configuration-set/*",
+    ]
   }
 
   s3_task_policy = {
@@ -355,6 +359,22 @@ module "cloudfront_media" {
   price_class         = var.media_cdn_price_class
   aliases             = var.media_cdn_aliases
   acm_certificate_arn = var.media_cdn_certificate_arn
+}
+
+# ---------------------------------------------------------------------------
+# CloudFront alarm (us-east-1) — optional until the SNS topic exists
+# ---------------------------------------------------------------------------
+
+module "cloudfront_alarms" {
+  source = "${local.modules_root}/cloudfront-alarms"
+  count  = var.cloudfront_alarm_sns_topic_arn != null ? 1 : 0
+
+  providers = { aws = aws.us_east_1 }
+
+  client_name     = var.client_name
+  environment     = var.environment
+  distribution_id = module.cloudfront_media.distribution_id
+  sns_topic_arn   = var.cloudfront_alarm_sns_topic_arn
 }
 
 # ---------------------------------------------------------------------------
@@ -838,4 +858,10 @@ module "observability" {
 
   # db.t4g.medium allows roughly 300 connections; warn before that.
   rds_connections_threshold = 220
+}
+
+# One-time adoption of the group AWS created for Container Insights.
+import {
+  to = module.ecs_cluster.aws_cloudwatch_log_group.insights[0]
+  id = "/aws/ecs/containerinsights/ecs-graspcore-prod/performance"
 }

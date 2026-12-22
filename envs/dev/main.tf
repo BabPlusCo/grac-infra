@@ -125,7 +125,11 @@ locals {
     sid       = "SesSend"
     effect    = "Allow"
     actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-    resources = ["arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/*"]
+    resources = [
+      "arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:identity/*",
+      # Needed once an identity has a default configuration set: SES then also checks this resource.
+      "arn:aws:ses:${var.aws_region}:${data.aws_caller_identity.current.account_id}:configuration-set/*",
+    ]
   }
 
   s3_task_policy = {
@@ -835,4 +839,10 @@ module "observability" {
   redis_replication_group_id = module.elasticache.replication_group_id
   waf_web_acl_name           = var.waf_enabled ? module.waf[0].web_acl_name : null
   pipeline_name              = try(module.pipeline[0].pipeline_name, null)
+}
+
+# One-time adoption of the group AWS created for Container Insights.
+import {
+  to = module.ecs_cluster.aws_cloudwatch_log_group.insights[0]
+  id = "/aws/ecs/containerinsights/ecs-graspcore-dev/performance"
 }

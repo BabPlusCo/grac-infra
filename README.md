@@ -16,7 +16,8 @@ RDS MariaDB 10.11 | ElastiCache Redis 7 | S3 media
 | Account | `214041897411` | `520569937554` |
 | CLI profile | `graspcore-dev` | `graspcore-prod` |
 | VPC CIDR | `10.100.0.0/16` | `10.110.0.0/16` |
-| Domain | `dev.graspcore.com` | TBD |
+| Domain | `dev.graspcore.com` | `graspcore.com` (+ `www`) |
+| Management account | `880463889833`, profile `graspcore-management` | |
 
 App repo: `BabPlusCo/grac` (Dockerfile, buildspec.yml, scripts/migrate.sh).
 
@@ -31,12 +32,24 @@ State: `s3-tfstate-graspcore-dev-214041897411`, lock table `dynamodb-lock-graspc
 
 ## Media storage
 
-Logos and media center images are in the private `media` bucket and served by
-CloudFront (`tofu output media_base_url`, passed to the app as `AWS_URL`).
-Anyone with an object's URL can read it, so keep private files out of this bucket.
+Public media (logos, media-center images) is at the bucket root under `organizations/<location_id>/...` and is served by
+CloudFront (`tofu output media_base_url`, passed to the app as `AWS_URL`). Only the `organizations/*` prefix is exposed.
+Private files (documents, imports) are under `private/organizations/<location_id>/...` and are never served by CloudFront.
 
-Existing files from a local installation keep their paths:
+Existing files from a local installation keep their paths. Do not pass `--sse`: the bucket encrypts with its own KMS key.
 
-    aws s3 sync <app>/storage/app/public/organizations \
-      "s3://$(tofu -chdir=envs/dev output -raw media_bucket)/organizations" \
-      --profile graspcore-dev
+    aws s3 sync <app>/storage/app/public/ s3://<media bucket>/ --profile graspcore-<env>
+    aws s3 sync <app>/storage/app/private/ s3://<media bucket>/private/ --profile graspcore-<env>
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | day-to-day runbook: releases, rollback, secrets, scaling, database, logs, alarms |
+| [docs/PIPELINE.md](docs/PIPELINE.md) | the deployment pipeline |
+| [docs/PROD-RELEASE-RUNBOOK.md](docs/PROD-RELEASE-RUNBOOK.md) | the production release and data load |
+| [docs/PROD-DNS-HANDOFF-GRASPCORE.md](docs/PROD-DNS-HANDOFF-GRASPCORE.md), [docs/DNS.md](docs/DNS.md) | DNS records and rules (Cloudflare) |
+| [docs/WAF.md](docs/WAF.md) | WAF rules and the staged move to blocking |
+| [docs/MANUAL-RESOURCES.md](docs/MANUAL-RESOURCES.md) | everything created by hand, outside this code |
+| [docs/SECURITY-POSTURE.md](docs/SECURITY-POSTURE.md) | account security services (`scripts/enable-account-security.sh`) |
+| [docs/architecture/](docs/architecture/) | editable architecture diagram (draw.io) |
