@@ -40,6 +40,15 @@ resource "aws_ecs_cluster" "this" {
   }
 }
 
+# Container Insights writes to this group and AWS creates it with no expiry
+# (1 day in practice). Managed here so it follows the same retention as every
+# other log group. Existing clusters need an import block (see the env main.tf).
+resource "aws_cloudwatch_log_group" "insights" {
+  count             = var.container_insights != "disabled" ? 1 : 0
+  name              = "/aws/ecs/containerinsights/${aws_ecs_cluster.this.name}/performance"
+  retention_in_days = var.log_retention_in_days
+}
+
 resource "aws_ecs_cluster_capacity_providers" "this" {
   cluster_name       = aws_ecs_cluster.this.name
   capacity_providers = distinct([for strategy in var.capacity_provider_strategy : strategy.capacity_provider])

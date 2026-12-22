@@ -226,6 +226,13 @@ variable "alarm_sns_topic_arn" {
   default = null
 }
 
+# CloudFront alarm — null until the us-east-1 SNS topic is created manually
+# (see docs/MANUAL-RESOURCES.md).
+variable "cloudfront_alarm_sns_topic_arn" {
+  type    = string
+  default = null
+}
+
 # Laravel runtime
 variable "app_name" { type = string }
 variable "app_name_ar" {

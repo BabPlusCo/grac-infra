@@ -120,7 +120,7 @@ if ! $CHECK_ONLY; then
 fi
 
 # ---------------------------------------------------------------------------
-# 2. GuardDuty: foundational detection + S3 and RDS (Aurora login) protection
+# 2. GuardDuty: foundational detection + S3 and RDS (login events) protection
 # ---------------------------------------------------------------------------
 log "GuardDuty"
 DETECTOR_ID="$(aws guardduty list-detectors --query 'DetectorIds[0]' --output text)"

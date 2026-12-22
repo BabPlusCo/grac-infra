@@ -85,7 +85,7 @@ db_master_username         = "gracadmin"
 db_instance_class          = "db.t4g.medium"
 db_allocated_storage       = 50
 db_max_allocated_storage   = 500
-db_backup_retention_period      = 35
+db_backup_retention_period = 35
 db_backup_window           = "02:00-03:00"
 db_maintenance_window      = "sun:04:00-sun:05:00"
 db_deletion_protection     = true
@@ -232,6 +232,8 @@ waf_blocked_ip_addresses  = []
 waf_allowed_ip_addresses  = []
 waf_redacted_log_fields   = ["authorization", "cookie"]
 
+# Stage 1 of docs/WAF.md: the low false-positive groups (known bad inputs, IP
+# reputation) block; the Common and SQLi groups and the rate rule still count.
 waf_managed_rule_groups = [
   {
     name           = "AWSManagedRulesCommonRuleSet"
@@ -243,7 +245,7 @@ waf_managed_rule_groups = [
     name           = "AWSManagedRulesKnownBadInputsRuleSet"
     vendor_name    = "AWS"
     priority       = 20
-    count_override = true
+    count_override = false
   },
   {
     name           = "AWSManagedRulesSQLiRuleSet"
@@ -255,7 +257,7 @@ waf_managed_rule_groups = [
     name           = "AWSManagedRulesAmazonIpReputationList"
     vendor_name    = "AWS"
     priority       = 40
-    count_override = true
+    count_override = false
   },
 ]
 
@@ -263,7 +265,7 @@ waf_managed_rule_groups = [
 # Pipeline — off. Choose the production branch before enabling it.
 # ---------------------------------------------------------------------------
 
-pipeline_enabled = false
+pipeline_enabled = true
 
 pipeline_source_connection_arn = "arn:aws:codeconnections:eu-central-1:520569937554:connection/40890cec-785c-4cc3-bde9-5929e5feaa76"
 pipeline_source_repository_id  = "BabPlusCo/grac"
@@ -286,6 +288,11 @@ scheduler_enabled = true
 # ---------------------------------------------------------------------------
 
 alarm_sns_topic_arn = "arn:aws:sns:eu-central-1:520569937554:graspcore-prod-alerts"
+
+# CloudFront alarm (5xx on the media distribution). CloudFront metrics exist only
+# in us-east-1, so it uses its own SNS topic there, created by hand
+# (docs/MANUAL-RESOURCES.md). Set to null to switch the alarm off.
+cloudfront_alarm_sns_topic_arn = "arn:aws:sns:us-east-1:520569937554:graspcore-prod-alerts-edge"
 
 # ---------------------------------------------------------------------------
 # Laravel

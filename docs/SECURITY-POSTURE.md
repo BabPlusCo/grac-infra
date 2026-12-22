@@ -10,7 +10,7 @@ scope unless decided otherwise.
 | Service | Configuration |
 |---|---|
 | CloudTrail | multi-Region trail `cloudtrail-graspcore-prod`, S3 delivery, log file validation |
-| GuardDuty | foundational detection, S3 protection, RDS (Aurora login) protection |
+| GuardDuty | foundational detection, S3 protection, RDS login-event protection |
 | GuardDuty off | EKS audit logs, EBS malware scan, Lambda network logs |
 | AWS Config | one recorder, **daily**, only the listed resource types |
 | Config rules | `graspcore-*`: certificate expiry, ALB redirect, GuardDuty RDS protection, ECS hardening |
